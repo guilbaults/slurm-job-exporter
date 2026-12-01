@@ -161,6 +161,7 @@ class SlurmJobCollector(object):
                 dcgm_fields.DCGM_FI_DEV_GPU_NAME: 'name',
                 dcgm_fields.DCGM_FI_DEV_GPU_UUID: 'uuid',
                 dcgm_fields.DCGM_FI_CUDA_GPU_VISIBLE_DEVICES: 'cuda_visible_devices_str',
+                dcgm_fields.DCGM_FI_DEV_BOARD_POWER_LIMIT_ENFORCED_WATTS: 'power_limit',
                 dcgm_fields.DCGM_FI_DEV_BOARD_POWER_WATTS: 'power_usage',
                 dcgm_fields.DCGM_FI_DEV_FB_TOTAL: 'fb_total',
                 dcgm_fields.DCGM_FI_DEV_FB_USED: 'fb_used',
@@ -189,6 +190,7 @@ class SlurmJobCollector(object):
                 dcgm_fields.DCGM_FI_DEV_GPU_NAME,
                 dcgm_fields.DCGM_FI_DEV_GPU_UUID,
                 dcgm_fields.DCGM_FI_CUDA_GPU_VISIBLE_DEVICES,
+                dcgm_fields.DCGM_FI_DEV_BOARD_POWER_LIMIT_ENFORCED_WATTS,
                 dcgm_fields.DCGM_FI_DEV_BOARD_POWER_WATTS,
                 dcgm_fields.DCGM_FI_DEV_FB_TOTAL,
                 dcgm_fields.DCGM_FI_DEV_FB_USED,
@@ -314,6 +316,9 @@ class SlurmJobCollector(object):
                 labels=['user', 'account', 'slurmjobid', 'gpu', 'gpu_type'])
             metrics['gauge_memory_usage_gpu'] = GaugeMetricFamily(
                 'slurm_job_memory_usage_gpu', 'Memory used by a job on a GPU',
+                labels=['user', 'account', 'slurmjobid', 'gpu', 'gpu_type'])
+            metrics['gauge_power_limit_gpu'] = GaugeMetricFamily(
+                'slurm_job_power_limit_gpu', 'Power limit for a job on a GPU in mW',
                 labels=['user', 'account', 'slurmjobid', 'gpu', 'gpu_type'])
             metrics['gauge_power_gpu'] = GaugeMetricFamily(
                 'slurm_job_power_gpu', 'Power used by a job on a GPU in mW',
@@ -571,6 +576,9 @@ per elapsed cycle)',
                         [user, account, job, str(gpu), gpu_type],
                         int(self.pynvml.nvmlDeviceGetMemoryInfo(handle).used))
                     try:
+                        metrics["gauge_power_limit_gpu"].add_metric(
+                            [user, account, job, str(gpu), gpu_type],
+                            self.pynvml.nvmlDeviceGetEnforcedPowerLimit(handle))
                         metrics["gauge_power_gpu"].add_metric(
                             [user, account, job, str(gpu), gpu_type],
                             self.pynvml.nvmlDeviceGetPowerUsage(handle))
@@ -603,6 +611,9 @@ per elapsed cycle)',
                     metrics["gauge_power_gpu"].add_metric(
                         [user, account, job, str(gpu), gpu_type],
                         dcgm_data[gpu_uuid]['power_usage'] * 1000)  # convert to mW
+                    metrics["gauge_power_limit_gpu"].add_metric(
+                        [user, account, job, str(gpu), gpu_type],
+                        dcgm_data[gpu_uuid]['power_limit'] * 1000)  # convert to mW
                     if 'gpu_util' in dcgm_data[gpu_uuid]:
                         metrics["gauge_utilization_gpu"].add_metric(
                             [user, account, job, str(gpu), gpu_type],
